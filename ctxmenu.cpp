@@ -177,7 +177,7 @@ static bool ShowContextMenuForPath(const std::wstring& path) {
 
     hr = pcm->QueryContextMenu(hMenu, 0, idCmdFirst, idCmdLast, CMF_NORMAL);
     if (FAILED(hr)) {
-        std::wcerr << L"QueryContextMenu failed: " << HrToWString(hr) << L"¥n";
+        std::wcerr << L"QueryContextMenu failed: " << HrToWString(hr) << L"\n";
         DestroyMenu(hMenu);
         ReleaseMenuInterfaces();
         pcm->Release();
@@ -218,7 +218,7 @@ static bool ShowContextMenuForPath(const std::wstring& path) {
 
         hr = pcm->InvokeCommand((LPCMINVOKECOMMANDINFO)&info);
         if (FAILED(hr)) {
-            std::wcerr << L"InvokeCommand failed: " << HrToWString(hr) << L"¥n";
+            std::wcerr << L"InvokeCommand failed: " << HrToWString(hr) << L"\n";
             ok = false;
         }
     }
@@ -235,7 +235,7 @@ static bool ShowContextMenuForPath(const std::wstring& path) {
 
 int wmain(int argc, wchar_t* argv[]) {
     if (argc < 2) {
-        std::wcerr << L"使い方: ctxmenu.exe ¥"C:¥¥path¥¥to¥¥file_or_folder¥"¥n";
+        std::wcerr << L"�g����: ctxmenu.exe \"C:\\path\\to\\file_or_folder\"\n";
         return 2;
     }
 
@@ -247,7 +247,7 @@ int wmain(int argc, wchar_t* argv[]) {
     // Initialize COM (STA is typical for shell UI)
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     if (FAILED(hr)) {
-        std::wcerr << L"CoInitializeEx failed: " << HrToWString(hr) << L"¥n";
+        std::wcerr << L"CoInitializeEx failed: " << HrToWString(hr) << L"\n";
         return 1;
     }
 

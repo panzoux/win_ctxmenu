@@ -3,10 +3,10 @@
 // - Lets you use keyboard immediately (Up/Down/Enter/Esc) after showing the menu
 //
 // Build (MSVC):
-//   cl /EHsc /std:c++17 ctxmenu.cpp /link ole32.lib shell32.lib user32.lib
+//   cl /EHsc /std:c++17 ctxmenu.cpp /link ole32.lib shell32.lib user32.lib /SUBSYSTEM:WINDOWS /ENTRY:wmainCRTStartup
 //
 // Build (MinGW-w64):
-//   g++ -std=c++17 -municode ctxmenu.cpp -lole32 -lshell32 -luser32 -luuid -o ctxmenu.exe
+//   g++ -std=c++17 -municode -mwindows ctxmenu.cpp -lole32 -lshell32 -luser32 -luuid -o ctxmenu.exe
 
 #ifndef UNICODE
 #define UNICODE
@@ -23,6 +23,7 @@
 
 #include <iostream>
 #include <string>
+#include <unordered_set>
 
 static IContextMenu2* g_pcm2 = nullptr;
 static IContextMenu3* g_pcm3 = nullptr;
@@ -204,6 +205,16 @@ static bool ShowContextMenuForPath(const std::wstring& path) {
     // Required trick: post a benign message to avoid menu "sticking"
     PostMessageW(hwndHost, WM_NULL, 0, 0);
 
+    // Snapshot all visible top-level windows before invoking, so we can detect
+    // new windows that the command opens (Properties runs in explorer.exe on
+    // Windows 11, so we can't rely on owner/process matching).
+    std::unordered_set<HWND> before;
+    EnumWindows([](HWND h, LPARAM lp) -> BOOL {
+        if (IsWindowVisible(h))
+            reinterpret_cast<std::unordered_set<HWND>*>(lp)->insert(h);
+        return TRUE;
+    }, (LPARAM)&before);
+
     bool ok = true;
     if (cmd >= idCmdFirst && cmd <= idCmdLast) {
         // Invoke chosen command
@@ -221,6 +232,40 @@ static bool ShowContextMenuForPath(const std::wstring& path) {
             std::wcerr << L"InvokeCommand failed: " << HrToWString(hr) << L"\n";
             ok = false;
         }
+
+        // Watch for new visible top-level windows that appeared after InvokeCommand.
+        // Give up to 2 seconds for them to appear; once seen, wait until they close.
+        if (ok) {
+            auto newWindowCount = [&]() -> int {
+                struct Ctx { std::unordered_set<HWND>* before; int count; };
+                Ctx ctx = { &before, 0 };
+                EnumWindows([](HWND h, LPARAM lp) -> BOOL {
+                    auto* c = reinterpret_cast<Ctx*>(lp);
+                    if (IsWindowVisible(h) && c->before->find(h) == c->before->end())
+                        c->count++;
+                    return TRUE;
+                }, (LPARAM)&ctx);
+                return ctx.count;
+            };
+
+            const DWORD deadline = GetTickCount() + 2000;
+            bool dialogAppeared = false;
+            SetTimer(hwndHost, 1, 100, nullptr);
+            MSG msg;
+            while (GetMessageW(&msg, nullptr, 0, 0)) {
+                TranslateMessage(&msg);
+                DispatchMessage(&msg);
+                if (msg.message == WM_TIMER && msg.hwnd == hwndHost) {
+                    int n = newWindowCount();
+                    if (n > 0) {
+                        dialogAppeared = true;
+                    } else if (dialogAppeared || GetTickCount() >= deadline) {
+                        PostQuitMessage(0);
+                    }
+                }
+            }
+            KillTimer(hwndHost, 1);
+        }
     }
 
     DestroyMenu(hMenu);
@@ -235,7 +280,7 @@ static bool ShowContextMenuForPath(const std::wstring& path) {
 
 int wmain(int argc, wchar_t* argv[]) {
     if (argc < 2) {
-        std::wcerr << L"Žg‚¢•û: ctxmenu.exe \"C:\\path\\to\\file_or_folder\"\n";
+        std::wcerr << L"ï¿½gï¿½ï¿½ï¿½ï¿½: ctxmenu.exe \"C:\\path\\to\\file_or_folder\"\n";
         return 2;
     }
 
